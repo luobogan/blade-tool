@@ -62,6 +62,18 @@ public class TenantUtil {
 		return AuthUtil.getTenantId();
 	}
 
+	// BLADE-PATCH BEGIN — fork patch §15.3-A: 暴露 set/clear 供 Flowable TenantContext 桥接
+	/** 直接设置当前线程租户（供 Flowable 异步 job 进入租户上下文时调用；须配对 clear） */
+	public static void setTenantId(String tenantId) {
+		TENANT_ID_HOLDER.set(tenantId);
+	}
+
+	/** 清除当前线程租户（Flowable job finally 中调用，防 ThreadLocal 泄漏） */
+	public static void clearTenantId() {
+		TENANT_ID_HOLDER.remove();
+	}
+	// BLADE-PATCH END
+
 	/**
 	 * 使用租户 id 执行函数
 	 *
