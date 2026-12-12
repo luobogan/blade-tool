@@ -21,8 +21,6 @@ import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.fasterxml.jackson.annotation.JsonFormat;
-import com.fasterxml.jackson.databind.annotation.JsonSerialize;
-import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 import org.springblade.core.tool.jackson.BladeView;
@@ -46,14 +44,14 @@ public class BaseEntity implements Serializable {
 	 */
 	@Schema(description = "主键")
 	@TableId(value = "id", type = IdType.ASSIGN_ID)
-	@JsonSerialize(using = ToStringSerializer.class)
+	@JsonFormat(shape = JsonFormat.Shape.STRING)
 	private Long id;
 
 	/**
 	 * 创建人
 	 */
 	@BladeView(Views.Admin.class)
-	@JsonSerialize(using = ToStringSerializer.class)
+	@JsonFormat(shape = JsonFormat.Shape.STRING)
 	@Schema(description = "创建人", hidden = true)
 	private Long createUser;
 
@@ -61,7 +59,7 @@ public class BaseEntity implements Serializable {
 	 * 创建部门
 	 */
 	@BladeView(Views.Admin.class)
-	@JsonSerialize(using = ToStringSerializer.class)
+	@JsonFormat(shape = JsonFormat.Shape.STRING)
 	@Schema(description = "创建部门", hidden = true)
 	private Long createDept;
 
@@ -78,7 +76,7 @@ public class BaseEntity implements Serializable {
 	 * 更新人
 	 */
 	@BladeView(Views.Admin.class)
-	@JsonSerialize(using = ToStringSerializer.class)
+	@JsonFormat(shape = JsonFormat.Shape.STRING)
 	@Schema(description = "更新人", hidden = true)
 	private Long updateUser;
 

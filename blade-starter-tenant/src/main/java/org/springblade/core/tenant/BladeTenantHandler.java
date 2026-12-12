@@ -1,11 +1,11 @@
 /**
  * Copyright (c) 2018-2099, Chill Zhuang 庄骞 (bladejava@qq.com).
  * <p>
- * Licensed under the GNU LESSER GENERAL PUBLIC LICENSE 3.0;
+ * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
  * <p>
- * http://www.gnu.org/licenses/lgpl.html
+ * http://www.apache.org/licenses/LICENSE-2.0
  * <p>
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
@@ -15,23 +15,28 @@
  */
 package org.springblade.core.tenant;
 
+import com.baomidou.mybatisplus.core.metadata.TableFieldInfo;
+import com.baomidou.mybatisplus.core.metadata.TableInfo;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.baomidou.mybatisplus.extension.plugins.handler.TenantLineHandler;
 import lombok.extern.slf4j.Slf4j;
 import net.sf.jsqlparser.expression.Expression;
 import net.sf.jsqlparser.expression.StringValue;
-import org.springblade.core.mp.base.TenantEntity;
+import org.springblade.core.tenant.mp.TenantEntity;
 import org.springblade.core.tool.utils.Func;
 import org.springblade.core.tool.utils.StringUtil;
+import org.springframework.beans.factory.SmartInitializingSingleton;
 
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 租户信息处理器（增强版：支持自动匹配租户表）
+ * 租户信息处理器（增强版：支持自动匹配租户表、全局共享表排除、前缀自动纳入）
+ *
+ * @author Chill
  */
 @Slf4j
-public class BladeTenantHandler implements TenantLineHandler {
+public class BladeTenantHandler implements TenantLineHandler, SmartInitializingSingleton {
 
 	private final BladeTenantProperties properties;
 
@@ -63,53 +68,75 @@ public class BladeTenantHandler implements TenantLineHandler {
 		logCounter++;
 		boolean verbose = logCounter <= LOG_LIMIT;
 
-		if (verbose)
+		if (verbose) {
 			log.info("[BladeTenant#{}] ignoreTable({}) called", logCounter, tableName);
+		}
 
 		if (BladeTenantHolder.isIgnore()) {
-			if (verbose) log.info("[BladeTenant#{}] → IGNORED: BladeTenantHolder.isIgnore()=true", logCounter);
+			if (verbose) {
+				log.info("[BladeTenant#{}] → IGNORED: BladeTenantHolder.isIgnore()=true", logCounter);
+			}
 			return true;
 		}
 		if (TenantUtil.isIgnore()) {
-			if (verbose) log.info("[BladeTenant#{}] → IGNORED: TenantUtil.isIgnore()=true", logCounter);
+			if (verbose) {
+				log.info("[BladeTenant#{}] → IGNORED: TenantUtil.isIgnore()=true", logCounter);
+			}
 			return true;
 		}
 
 		// 超级管理员（租户000000且角色包含admin）忽略租户隔离
 		if (AdminTenantUtil.isSuperAdmin()) {
-			if (verbose) log.info("[BladeTenant#{}] → IGNORED: Super admin detected", logCounter);
+			if (verbose) {
+				log.info("[BladeTenant#{}] → IGNORED: Super admin detected", logCounter);
+			}
 			return true;
 		}
 
 		String tenantId = TenantUtil.getTenantId();
 		if (StringUtil.isBlank(tenantId)) {
-			if (verbose) log.info("[BladeTenant#{}] → IGNORED: tenantId is blank/null! (value='{}')", logCounter, tenantId);
+			if (verbose) {
+				log.info("[BladeTenant#{}] → IGNORED: tenantId is blank/null! (value='{}')", logCounter, tenantId);
+			}
 			return true;
 		}
 
 		String lowerName = tableName.toLowerCase();
 
 		// 0. 排除表（最高优先级 — 全局共享表，不参与租户过滤）
-		if (!properties.getExcludeTables().isEmpty() && properties.getExcludeTables().contains(lowerName)) {
+		if (properties.getExcludeTables() != null
+			&& properties.getExcludeTables().stream().anyMatch(item -> tableName.equalsIgnoreCase(item))) {
 			log.info("[BladeTenant#{}] → EXCLUDED (global shared table): {}", logCounter, tableName);
 			return true;
 		}
 
 		// 1. 手动配置检查
-		boolean manualMatch = (!properties.getTables().isEmpty() && properties.getTables().contains(lowerName))
-			|| properties.getBladeTables().contains(lowerName);
+		boolean manualMatch = containsIgnoreCase(properties.getTables(), tableName)
+			|| containsIgnoreCase(properties.getBladeTables(), tableName);
 		if (manualMatch) {
 			log.info("[BladeTenant#{}] → TENANT TABLE (manual config): {}", logCounter, tableName);
 			return false;
 		}
 
-		// 2. 自动扫描（懒加载 + 缓存）
+		// 2. 自动扫描（懒加载 + 缓存，含 v5.1 autoPrefixes 扫描结果）
 		boolean autoMatch = isAutoTenantTable(lowerName);
 		if (verbose) {
 			log.info("[BladeTenant#{}] → autoMatch={} for table '{}', scanned={}, cacheSize={}",
-					logCounter, autoMatch, tableName, scanned, AUTO_TABLES.size());
+				logCounter, autoMatch, tableName, scanned, AUTO_TABLES.size());
 		}
 		return !autoMatch;
+	}
+
+	private static boolean containsIgnoreCase(Iterable<String> values, String target) {
+		if (values == null || target == null) {
+			return false;
+		}
+		for (String value : values) {
+			if (target.equalsIgnoreCase(value)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private boolean isAutoTenantTable(String tableName) {
@@ -147,11 +174,11 @@ public class BladeTenantHandler implements TenantLineHandler {
 					}
 				} else if (entityClass != null && count + 1 <= LOG_LIMIT) {
 					log.info("[BladeTenant] SCAN-SKIP: {} -> class={} (NOT TenantEntity)",
-							info.getTableName(), entityClass.getName());
+						info.getTableName(), entityClass.getName());
 				}
 			}
 			log.info("[BladeTenant] === SCAN COMPLETE: total entities={}, tenant tables registered={} ===",
-					totalCount, count);
+				totalCount, count);
 		} catch (Exception e) {
 			log.warn("[BladeTenant] Failed to scan: {}", e.getMessage(), e);
 		}
@@ -163,9 +190,9 @@ public class BladeTenantHandler implements TenantLineHandler {
 				if (tableName.equalsIgnoreCase(info.getTableName())) {
 					Class<?> entityClass = info.getEntityType();
 					log.info("[BladeTenant] SINGLE-LOOKUP: table={}, entity={}, isTenantEntity={}",
-							tableName,
-							entityClass != null ? entityClass.getName() : "null",
-							entityClass != null ? TenantEntity.class.isAssignableFrom(entityClass) : "N/A");
+						tableName,
+						entityClass != null ? entityClass.getName() : "null",
+						entityClass != null && TenantEntity.class.isAssignableFrom(entityClass));
 					if (entityClass != null && TenantEntity.class.isAssignableFrom(entityClass)) {
 						AUTO_TABLES.add(tableName.toLowerCase());
 						return true;
@@ -175,5 +202,39 @@ public class BladeTenantHandler implements TenantLineHandler {
 		} catch (Exception ignored) {
 		}
 		return false;
+	}
+
+	/**
+	 * v5.1 新增：按前缀自动纳入租户表。
+	 *
+	 * <p>本地增强的 TenantEntity 自动扫描仍保留；这里额外按 autoPrefixes 扫描实体字段，
+	 * 只要表名匹配前缀且实体包含租户字段，就纳入租户表集合。</p>
+	 */
+	@Override
+	public void afterSingletonsInstantiated() {
+		scanFromTableInfoHelper();
+		scanned = true;
+
+		if (properties.getAutoPrefixes() == null || properties.getAutoPrefixes().isEmpty()) {
+			return;
+		}
+		for (TableInfo tableInfo : TableInfoHelper.getTableInfos()) {
+			String tableName = tableInfo.getTableName();
+			if (StringUtil.isBlank(tableName)) {
+				continue;
+			}
+			boolean prefixMatch = properties.getAutoPrefixes().stream()
+				.anyMatch(prefix -> StringUtil.isNotBlank(prefix) && tableName.toLowerCase().startsWith(prefix.toLowerCase()));
+			if (!prefixMatch) {
+				continue;
+			}
+			boolean hasTenantColumn = tableInfo.getFieldList() != null
+				&& tableInfo.getFieldList().stream()
+				.map(TableFieldInfo::getColumn)
+				.anyMatch(column -> properties.getColumn().equals(column));
+			if (hasTenantColumn) {
+				AUTO_TABLES.add(tableName.toLowerCase());
+			}
+		}
 	}
 }

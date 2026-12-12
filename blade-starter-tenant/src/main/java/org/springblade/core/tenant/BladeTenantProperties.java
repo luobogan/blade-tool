@@ -57,4 +57,9 @@ public class BladeTenantProperties {
 	 * 排除多租户的数据表（这些表虽然实体继承 TenantEntity，但实际是全局共享的）
 	 */
 	private List<String> excludeTables = new ArrayList<>();
+
+	/**
+	 * 按表名前缀自动纳入隔离的表：启动时扫描已映射的实体表，表名以其中任一前缀开头且含租户字段即纳入
+	 */
+	private List<String> autoPrefixes = new ArrayList<>();
 }
