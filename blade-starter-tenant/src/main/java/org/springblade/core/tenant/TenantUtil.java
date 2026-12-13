@@ -63,6 +63,22 @@ public class TenantUtil {
 	}
 
 	/**
+	 * 显式设置当前线程的租户 id（Flowable 租户上下文桥接使用）
+	 *
+	 * @param tenantId tenantId
+	 */
+	public static void setTenantId(String tenantId) {
+		TENANT_ID_HOLDER.set(tenantId);
+	}
+
+	/**
+	 * 清理当前线程的租户 id（Flowable 租户上下文桥接使用）
+	 */
+	public static void clearTenantId() {
+		TENANT_ID_HOLDER.remove();
+	}
+
+	/**
 	 * 使用租户 id 执行函数
 	 *
 	 * @param tenantId tenantId
